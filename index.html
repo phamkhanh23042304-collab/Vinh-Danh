@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Bảng Vinh Danh Online</title>
+    <style>
+        :root { --bg-color: #f8f1e3; --wood: #5d4037; --gold: #fbc02d; --white: #ffffff; }
+        body { font-family: 'Segoe UI', sans-serif; background-color: var(--bg-color); margin: 0; padding: 0; color: var(--wood); -webkit-tap-highlight-color: transparent; }
+        #welcome-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; text-align: center; padding: 20px; box-sizing: border-box; background: linear-gradient(rgba(93, 64, 55, 0.9), rgba(93, 64, 55, 0.9)), url('https://www.transparenttextures.com/patterns/wood-pattern.png'); color: white; }
+        .welcome-title { color: var(--gold); font-size: 24px; margin-bottom: 10px; text-transform: uppercase; font-weight: bold; }
+        .class-selection-list { display: grid; grid-template-columns: 1fr; gap: 12px; width: 100%; max-width: 300px; margin-top: 15px; }
+        .select-btn { background: rgba(255, 255, 255, 0.1); border: 2px solid var(--gold); color: var(--gold); padding: 12px; border-radius: 12px; font-size: 17px; font-weight: bold; cursor: pointer; transition: 0.2s; }
+        .select-btn:active { background: var(--gold); color: var(--wood); }
+        .refresh-link { margin-top: 20px; color: #aaa; font-size: 13px; text-decoration: underline; cursor: pointer; }
+        #main-app { display: none; }
+        .app-header { background: var(--wood); color: var(--gold); padding: 15px; position: sticky; top: 0; z-index: 100; display: flex; align-items: center; }
+        .back-btn { background: none; border: none; color: var(--gold); font-size: 22px; cursor: pointer; padding: 5px 15px; }
+        .container { padding: 15px; }
+        #loading { text-align: center; padding: 40px 0; color: #888; }
+        .student-item { background: var(--white); border-radius: 12px; display: flex; align-items: center; padding: 12px; margin-bottom: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); border-left: 5px solid #ddd; }
+        .top-1 { border-left-color: #fbc02d; background: #fffdf0; }
+        .rank-number { width: 35px; font-weight: bold; font-size: 18px; color: #999; }
+        .avatar { width: 50px; height: 50px; border-radius: 50%; object-fit: cover; margin-right: 12px; border: 1px solid #eee; }
+        .info { flex-grow: 1; }
+        .name { font-weight: bold; font-size: 16px; }
+        .title { font-size: 12px; color: #777; }
+        .points { text-align: right; font-weight: bold; font-size: 20px; color: #2e7d32; }
+    </style>
+</head>
+<body>
+
+    <div id="welcome-screen">
+        <div class="welcome-title">Chào mừng Quý phụ huynh</div>
+        <div style="font-style: italic; color: #ffd700;">Vui lòng chọn lớp:</div>
+        <div class="class-selection-list" id="class-buttons">
+            <div style="color:#eee">⏳ Đang tìm danh sách lớp...</div>
+        </div>
+        <div class="refresh-link" onclick="initWelcome()">🔄 Cập nhật danh sách mới</div>
+    </div>
+
+    <div id="main-app">
+        <div class="app-header">
+            <button class="back-btn" onclick="goBack()">❮</button>
+            <h1 id="header-title" style="margin:0; font-size:18px; flex-grow:1; text-align:center; margin-right:40px;">LỚP HỌC</h1>
+        </div>
+        <div class="container">
+            <div id="loading" style="display:none">⌛ Đang lấy điểm mới nhất...</div>
+            <div id="student-list" class="student-list"></div>
+        </div>
+    </div>
+
+<script>
+    // Link Apps Script của bạn
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx3Bat-VvwzMt6DDpAfKtQ9sNWBseyrIPwv4cLA5FLz3-bIl5xfkP6tSig4PgqKgNGo5g/exec";
+    
+    const rankConfigs = {
+        male: [{ name: "Nông Dân", min: 0, img: "nongdannam.jpeg" }, { name: "Phú Hộ", min: 10, img: "phuho.jpeg" }, { name: "Trạng Nguyên", min: 20, img: "trangnguyen.jpeg" }, { name: "Nhà Vua", min: 30, img: "nhavua.jpeg" }],
+        female: [{ name: "Nông Dân", min: 0, img: "nongdannu.png" }, { name: "Phú Hộ", min: 10, img: "phuhonu.png" }, { name: "Trạng Nguyên", min: 20, img: "trangnguyennu.png" }, { name: "Hoàng Hậu", min: 30, img: "nuhoang.png" }]
+    };
+
+    // 1. Tự động tìm tất cả các tab lớp trong Sheet
+    async function initWelcome() {
+        const container = document.getElementById('class-buttons');
+        try {
+            const r = await fetch(`${SCRIPT_URL}?action=getClasses`);
+            const classes = await r.json();
+            container.innerHTML = ''; 
+            classes.forEach(c => {
+                if(c === "Sheet1") return; // Bỏ qua trang trắng mặc định
+                const btn = document.createElement('button');
+                btn.className = 'select-btn';
+                btn.innerText = c;
+                btn.onclick = () => loadClass(c);
+                container.appendChild(btn);
+            });
+        } catch (e) {
+            container.innerHTML = '<div style="color:#ff8a80">⚠️ Không thể kết nối.</div>';
+        }
+    }
+
+    // 2. Tải điểm của lớp được chọn
+    async function loadClass(className) {
+        document.getElementById('welcome-screen').style.display = 'none';
+        document.getElementById('main-app').style.display = 'block';
+        document.getElementById('header-title').innerText = className;
+        document.getElementById('loading').style.display = 'block';
+        document.getElementById('student-list').innerHTML = '';
+        
+        try {
+            // Ép Google cung cấp dữ liệu mới nhất bằng dấu thời gian (t)
+            const r = await fetch(`${SCRIPT_URL}?sheet=${encodeURIComponent(className)}&t=${new Date().getTime()}`);
+            const data = await r.json();
+            render(data);
+        } catch (e) {
+            document.getElementById('student-list').innerHTML = '<div style="text-align:center">❌ Lỗi tải dữ liệu.</div>';
+        }
+        document.getElementById('loading').style.display = 'none';
+    }
+
+    function render(students) {
+        const list = document.getElementById('student-list');
+        if (!students || students.length === 0) {
+            list.innerHTML = '<div style="text-align:center">Chưa có dữ liệu học sinh lớp này.</div>';
+            return;
+        }
+        students.sort((a, b) => b.score - a.score);
+        students.forEach((s, index) => {
+            const rank = getRank(s.score, s.gender);
+            list.innerHTML += `
+                <div class="student-item ${index === 0 ? 'top-1' : ''}">
+                    <div class="rank-number">${index + 1}</div>
+                    <img src="${rank.img}" class="avatar">
+                    <div class="info">
+                        <div class="name">${s.name} ${s.gender==='female'?'♀':'♂'}</div>
+                        <div class="title">${rank.name}</div>
+                    </div>
+                    <div class="points">${s.score} 🌾</div>
+                </div>`;
+        });
+    }
+
+    function getRank(s, g) {
+        const config = rankConfigs[g] || rankConfigs.male;
+        let r = config[0];
+        for (let i = config.length - 1; i >= 0; i--) {
+            if (s >= config[i].min) { r = config[i]; break; }
+        }
+        return r;
+    }
+
+    function goBack() {
+        document.getElementById('welcome-screen').style.display = 'flex';
+        document.getElementById('main-app').style.display = 'none';
+    }
+
+    initWelcome();
+</script>
+</body>
+</html>
